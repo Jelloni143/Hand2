@@ -1,0 +1,947 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>✋ GESTURE NEON DRAW · MR.HEM</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --c:#00ffff; --p:#ff00ff; --g:#00ff88; --gold:#ffd700;
+  --r:#ff0044; --b:#0088ff; --o:#ff6600; --v:#bf00ff;
+  --bg:#000810; --panel:rgba(0,15,30,0.92); --border:rgba(0,255,255,0.15);
+}
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box;}
+html,body{width:100%;height:100%;background:#000;overflow:hidden;
+  font-family:'Rajdhani',sans-serif;touch-action:none;user-select:none;}
+
+/* ── LAYOUT ── */
+#app{position:relative;width:100vw;height:100vh;display:flex;flex-direction:column;}
+
+/* Camera feed behind everything */
+#videoEl{position:absolute;top:0;left:0;width:100%;height:100%;
+  object-fit:cover;transform:scaleX(-1);z-index:0;opacity:0.55;}
+
+/* Drawing canvas on top */
+#drawCanvas{position:absolute;top:0;left:0;width:100%;height:100%;z-index:2;pointer-events:none;}
+
+/* Landmark overlay canvas */
+#lmCanvas{position:absolute;top:0;left:0;width:100%;height:100%;z-index:3;pointer-events:none;}
+
+/* ── GRID BG ── */
+#gridBg{position:absolute;inset:0;z-index:1;pointer-events:none;
+  background-image:linear-gradient(rgba(0,255,255,.018) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(0,255,255,.018) 1px,transparent 1px);
+  background-size:50px 50px;}
+
+/* ── TOP BAR ── */
+#topBar{position:absolute;top:0;left:0;right:0;z-index:20;
+  padding:10px 16px;display:flex;align-items:center;justify-content:space-between;
+  background:linear-gradient(180deg,rgba(0,0,0,.95) 0%,transparent 100%);
+  pointer-events:none;}
+#logo{font-family:'Orbitron',sans-serif;font-size:14px;font-weight:900;
+  color:var(--c);letter-spacing:4px;
+  text-shadow:0 0 10px var(--c),0 0 30px var(--c);
+  animation:logoPulse 3s ease-in-out infinite;}
+#devBadge{font-size:9px;letter-spacing:3px;color:rgba(255,215,0,.8);
+  text-shadow:0 0 8px var(--gold);margin-top:2px;}
+@keyframes logoPulse{0%,100%{text-shadow:0 0 10px var(--c),0 0 25px var(--c);}
+  50%{text-shadow:0 0 20px var(--c),0 0 50px var(--c),0 0 80px rgba(0,255,255,.3);}}
+
+/* ── GESTURE HUD ── */
+#gestureHud{position:absolute;top:72px;left:50%;transform:translateX(-50%);
+  z-index:20;pointer-events:none;text-align:center;}
+#gestureName{font-family:'Orbitron',sans-serif;font-size:13px;letter-spacing:4px;
+  color:var(--c);text-shadow:0 0 15px var(--c);
+  opacity:0;transition:opacity .3s;white-space:nowrap;}
+#gestureDesc{font-size:10px;letter-spacing:2px;color:rgba(255,255,255,.5);margin-top:3px;}
+
+/* ── FINGER CURSOR (virtual drawing pointer) ── */
+#cursor{position:absolute;z-index:15;pointer-events:none;
+  width:24px;height:24px;border-radius:50%;
+  border:2px solid var(--c);
+  box-shadow:0 0 12px var(--c),0 0 25px var(--c),inset 0 0 8px rgba(0,255,255,.3);
+  transform:translate(-50%,-50%);
+  transition:width .15s,height .15s,background .15s;display:none;}
+#cursorDot{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+  width:5px;height:5px;border-radius:50%;background:var(--c);
+  box-shadow:0 0 8px var(--c);}
+
+/* ── LEFT GESTURE LEGEND ── */
+#legend{position:absolute;left:12px;top:50%;transform:translateY(-50%);
+  z-index:20;display:flex;flex-direction:column;gap:5px;
+  background:var(--panel);border:1px solid var(--border);
+  border-radius:12px;padding:10px 8px;backdrop-filter:blur(14px);
+  pointer-events:none;min-width:130px;}
+#legend h3{font-family:'Orbitron',sans-serif;font-size:8px;letter-spacing:3px;
+  color:rgba(0,255,255,.5);text-align:center;margin-bottom:4px;border-bottom:1px solid var(--border);padding-bottom:4px;}
+.gl{display:flex;align-items:center;gap:7px;padding:4px 6px;border-radius:6px;
+  transition:background .2s;}
+.gl.active{background:rgba(0,255,255,.12);}
+.gi{font-size:18px;width:24px;text-align:center;flex-shrink:0;}
+.gt{display:flex;flex-direction:column;}
+.gn{font-family:'Orbitron',sans-serif;font-size:8px;color:var(--c);letter-spacing:1px;}
+.gd{font-size:9px;color:rgba(255,255,255,.4);letter-spacing:.5px;}
+
+/* ── RIGHT PANEL - Color & Tool ── */
+#rightPanel{position:absolute;right:12px;top:50%;transform:translateY(-50%);
+  z-index:20;display:flex;flex-direction:column;gap:6px;
+  background:var(--panel);border:1px solid var(--border);
+  border-radius:12px;padding:10px 8px;backdrop-filter:blur(14px);
+  pointer-events:none;align-items:center;}
+#rightPanel h3{font-family:'Orbitron',sans-serif;font-size:8px;letter-spacing:3px;
+  color:rgba(0,255,255,.5);text-align:center;border-bottom:1px solid var(--border);
+  padding-bottom:4px;width:100%;}
+.clrChip{width:26px;height:26px;border-radius:50%;border:2px solid rgba(255,255,255,.1);
+  transition:all .2s;position:relative;}
+.clrChip.sel{border-color:#fff;transform:scale(1.25);
+  box-shadow:0 0 12px currentColor;}
+.clrChip::after{content:'';position:absolute;inset:0;border-radius:50%;}
+
+/* ── BOTTOM STATUS BAR ── */
+#statusBar{position:absolute;bottom:0;left:0;right:0;z-index:20;
+  background:linear-gradient(0deg,rgba(0,0,0,.95) 0%,transparent 100%);
+  padding:10px 16px 12px;display:flex;align-items:center;justify-content:space-between;
+  pointer-events:none;}
+#toolDisplay{font-family:'Orbitron',sans-serif;font-size:10px;letter-spacing:3px;color:var(--c);}
+#colorDisplay{display:flex;align-items:center;gap:8px;}
+#activeColorDot{width:16px;height:16px;border-radius:50%;box-shadow:0 0 10px var(--c);}
+#activeColorName{font-size:9px;letter-spacing:2px;color:rgba(255,255,255,.5);}
+#fpsBox{font-family:'Orbitron',sans-serif;font-size:9px;color:rgba(0,255,255,.4);letter-spacing:2px;}
+
+/* ── CONTROLS BAR (below legend area) ── */
+#ctrlBar{position:absolute;bottom:48px;left:50%;transform:translateX(-50%);
+  z-index:20;display:flex;gap:8px;
+  background:var(--panel);border:1px solid var(--border);
+  border-radius:10px;padding:6px 10px;backdrop-filter:blur(14px);}
+.cb{padding:5px 10px;border-radius:6px;border:1px solid rgba(255,255,255,.1);
+  background:rgba(255,255,255,.04);color:#fff;font-size:9px;
+  letter-spacing:2px;cursor:pointer;transition:all .2s;
+  font-family:'Orbitron',sans-serif;white-space:nowrap;pointer-events:all;}
+.cb:hover{background:rgba(0,255,255,.15);border-color:rgba(0,255,255,.4);}
+.cb.danger{border-color:rgba(255,0,68,.3);color:var(--r);}
+.cb.danger:hover{background:rgba(255,0,68,.15);}
+.cb.gold{border-color:rgba(255,215,0,.3);color:var(--gold);}
+.cb.gold:hover{background:rgba(255,215,0,.12);}
+.cb.ok{border-color:rgba(0,255,136,.3);color:var(--g);}
+.cb.ok:hover{background:rgba(0,255,136,.12);}
+
+/* ── START SCREEN ── */
+#startScreen{position:absolute;inset:0;z-index:100;
+  background:radial-gradient(ellipse at center,#001a2e 0%,#000510 60%,#000 100%);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;}
+.ss-logo{font-family:'Orbitron',sans-serif;font-size:11px;letter-spacing:8px;
+  color:var(--c);opacity:.7;text-shadow:0 0 15px var(--c);}
+.ss-title{font-family:'Orbitron',sans-serif;font-size:28px;font-weight:900;
+  letter-spacing:6px;color:#fff;
+  text-shadow:0 0 20px var(--c),0 0 50px rgba(0,255,255,.3);line-height:1.1;text-align:center;}
+.ss-sub{font-size:10px;letter-spacing:5px;color:rgba(0,255,255,.5);}
+.hand-anim{font-size:60px;animation:handBounce 1.5s ease-in-out infinite;}
+@keyframes handBounce{0%,100%{transform:translateY(0);}50%{transform:translateY(-12px);}}
+
+.gesture-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0;}
+.gc-item{background:rgba(0,255,255,.06);border:1px solid var(--border);
+  border-radius:10px;padding:10px 12px;text-align:center;}
+.gc-icon{font-size:24px;margin-bottom:4px;}
+.gc-name{font-family:'Orbitron',sans-serif;font-size:8px;color:var(--c);letter-spacing:2px;}
+.gc-desc{font-size:9px;color:rgba(255,255,255,.4);letter-spacing:1px;margin-top:2px;}
+
+#startBtn{padding:14px 44px;background:transparent;border:1px solid var(--c);
+  color:var(--c);font-family:'Orbitron',sans-serif;font-size:11px;letter-spacing:5px;
+  cursor:pointer;border-radius:8px;transition:all .3s;
+  box-shadow:0 0 20px rgba(0,255,255,.15);}
+#startBtn:hover{background:rgba(0,255,255,.12);box-shadow:0 0 40px rgba(0,255,255,.4);}
+.ss-dev{font-size:9px;letter-spacing:4px;color:rgba(255,215,0,.6);}
+
+/* ── TOAST ── */
+#toast{position:absolute;top:78px;left:50%;transform:translateX(-50%);
+  background:rgba(0,0,0,.94);border:1px solid var(--c);
+  color:var(--c);font-size:10px;letter-spacing:3px;
+  padding:7px 20px;border-radius:6px;z-index:50;
+  opacity:0;pointer-events:none;transition:opacity .3s;
+  font-family:'Orbitron',sans-serif;white-space:nowrap;
+  box-shadow:0 0 20px rgba(0,255,255,.25);}
+
+/* ── TEXT INPUT OVERLAY ── */
+#textOverlay{position:absolute;inset:0;z-index:30;
+  background:rgba(0,0,0,.7);backdrop-filter:blur(6px);
+  display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;}
+#textOverlay h2{font-family:'Orbitron',sans-serif;font-size:14px;color:var(--c);letter-spacing:4px;}
+#textOverlay input{background:rgba(0,255,255,.07);border:1px solid rgba(0,255,255,.3);
+  color:var(--c);font-family:'Orbitron',sans-serif;font-size:16px;letter-spacing:3px;
+  padding:12px 20px;border-radius:8px;outline:none;text-align:center;width:80%;max-width:380px;}
+#textOverlay input:focus{border-color:var(--c);box-shadow:0 0 15px rgba(0,255,255,.25);}
+.to-row{display:flex;gap:10px;}
+.to-btn{padding:10px 22px;border-radius:8px;border:1px solid;
+  font-family:'Orbitron',sans-serif;font-size:10px;letter-spacing:3px;cursor:pointer;}
+#toConfirm{background:rgba(0,255,255,.12);border-color:rgba(0,255,255,.4);color:var(--c);}
+#toCancel{background:rgba(255,0,68,.08);border-color:rgba(255,0,68,.3);color:var(--r);}
+#textPlaceHint{font-size:10px;letter-spacing:2px;color:rgba(255,255,255,.5);}
+
+/* ── GESTURE RING ── */
+#gestureRing{position:absolute;z-index:14;pointer-events:none;display:none;
+  transform:translate(-50%,-50%);}
+.gr-svg{filter:drop-shadow(0 0 8px var(--c));}
+
+/* ── COLOR SELECT OVERLAY ── */
+#colorWheel{position:absolute;z-index:25;pointer-events:none;display:none;
+  transform:translate(-50%,-50%);}
+.cw-ring{display:flex;flex-direction:column;gap:5px;align-items:center;
+  background:var(--panel);border:1px solid var(--border);
+  border-radius:14px;padding:8px;backdrop-filter:blur(14px);}
+.cw-row{display:flex;gap:5px;}
+.cw-swatch{width:28px;height:28px;border-radius:50%;border:2px solid rgba(255,255,255,.15);
+  transition:transform .15s;}
+
+/* ── LOADING ── */
+#loadScreen{position:absolute;inset:0;z-index:80;background:#000510;
+  display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;}
+#loadScreen .lt{font-family:'Orbitron',sans-serif;font-size:10px;letter-spacing:4px;color:var(--c);}
+#loadBar{width:220px;height:2px;background:rgba(0,255,255,.15);border-radius:2px;overflow:hidden;}
+#loadFill{height:100%;background:linear-gradient(90deg,#00ffff,#bf00ff);
+  box-shadow:0 0 8px var(--c);animation:loadAnim 1.8s ease-in-out infinite;}
+@keyframes loadAnim{0%{width:0%;margin-left:0}50%{width:55%;margin-left:20%}100%{width:0%;margin-left:100%}}
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- Camera -->
+  <video id="videoEl" autoplay playsinline muted></video>
+  <div id="gridBg"></div>
+
+  <!-- Canvases -->
+  <canvas id="drawCanvas"></canvas>
+  <canvas id="lmCanvas"></canvas>
+
+  <!-- Virtual cursor -->
+  <div id="cursor"><div id="cursorDot"></div></div>
+
+  <!-- Gesture ring indicator -->
+  <div id="gestureRing">
+    <svg class="gr-svg" width="70" height="70" viewBox="0 0 70 70">
+      <circle cx="35" cy="35" r="30" fill="none" stroke="var(--c)" stroke-width="1.5"
+        stroke-dasharray="6 4" opacity="0.6">
+        <animateTransform attributeName="transform" type="rotate" from="0 35 35" to="360 35 35" dur="4s" repeatCount="indefinite"/>
+      </circle>
+      <circle cx="35" cy="35" r="22" fill="none" stroke="var(--p)" stroke-width="1"
+        stroke-dasharray="3 8" opacity="0.4">
+        <animateTransform attributeName="transform" type="rotate" from="360 35 35" to="0 35 35" dur="3s" repeatCount="indefinite"/>
+      </circle>
+    </svg>
+  </div>
+
+  <!-- Color selector popup -->
+  <div id="colorWheel">
+    <div class="cw-ring">
+      <div class="cw-row">
+        <div class="cw-swatch" style="background:#00ffff;box-shadow:0 0 8px #00ffff" data-c="#00ffff"></div>
+        <div class="cw-swatch" style="background:#ff00ff;box-shadow:0 0 8px #ff00ff" data-c="#ff00ff"></div>
+        <div class="cw-swatch" style="background:#00ff88;box-shadow:0 0 8px #00ff88" data-c="#00ff88"></div>
+        <div class="cw-swatch" style="background:#ffd700;box-shadow:0 0 8px #ffd700" data-c="#ffd700"></div>
+      </div>
+      <div class="cw-row">
+        <div class="cw-swatch" style="background:#ff6600;box-shadow:0 0 8px #ff6600" data-c="#ff6600"></div>
+        <div class="cw-swatch" style="background:#bf00ff;box-shadow:0 0 8px #bf00ff" data-c="#bf00ff"></div>
+        <div class="cw-swatch" style="background:#ff0044;box-shadow:0 0 8px #ff0044" data-c="#ff0044"></div>
+        <div class="cw-swatch" style="background:#ffffff;box-shadow:0 0 8px #fff"    data-c="#ffffff"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top Bar -->
+  <div id="topBar">
+    <div><div id="logo">✋ GESTURE DRAW</div><div id="devBadge">DEVELOPER · MR.HEM</div></div>
+    <div id="fpsBox">FPS: --</div>
+  </div>
+
+  <!-- Gesture HUD -->
+  <div id="gestureHud">
+    <div id="gestureName">✏️ DRAWING</div>
+    <div id="gestureDesc"></div>
+  </div>
+
+  <!-- Left Legend -->
+  <div id="legend">
+    <h3>GESTURES</h3>
+    <div class="gl" id="gl_draw">
+      <div class="gi">☝️</div>
+      <div class="gt"><div class="gn">DRAW</div><div class="gd">Index finger</div></div>
+    </div>
+    <div class="gl" id="gl_erase">
+      <div class="gi">✌️</div>
+      <div class="gt"><div class="gn">ERASE</div><div class="gd">2 fingers</div></div>
+    </div>
+    <div class="gl" id="gl_color">
+      <div class="gi">🤟</div>
+      <div class="gt"><div class="gn">COLOR</div><div class="gd">3 fingers</div></div>
+    </div>
+    <div class="gl" id="gl_pause">
+      <div class="gi">✋</div>
+      <div class="gt"><div class="gn">PAUSE</div><div class="gd">Open palm</div></div>
+    </div>
+    <div class="gl" id="gl_undo">
+      <div class="gi">👍</div>
+      <div class="gt"><div class="gn">UNDO</div><div class="gd">Thumbs up</div></div>
+    </div>
+    <div class="gl" id="gl_clear">
+      <div class="gi">✊</div>
+      <div class="gt"><div class="gn">CLEAR</div><div class="gd">Fist (hold 2s)</div></div>
+    </div>
+    <div class="gl" id="gl_save">
+      <div class="gi">🤙</div>
+      <div class="gt"><div class="gn">SAVE</div><div class="gd">Pinky+Thumb</div></div>
+    </div>
+    <div class="gl" id="gl_text">
+      <div class="gi">🤌</div>
+      <div class="gt"><div class="gn">TEXT</div><div class="gd">Pinch thumb+index</div></div>
+    </div>
+  </div>
+
+  <!-- Right Panel - active color + tool -->
+  <div id="rightPanel">
+    <h3>ACTIVE</h3>
+    <div id="liveColorDot" style="width:30px;height:30px;border-radius:50%;background:#00ffff;
+      box-shadow:0 0 12px #00ffff;border:2px solid rgba(255,255,255,.2)"></div>
+    <div style="font-family:'Orbitron',sans-serif;font-size:8px;color:rgba(0,255,255,.6);
+      letter-spacing:1px;text-align:center;margin-top:2px;" id="rToolName">PEN</div>
+    <div style="width:1px;height:20px;background:var(--border);margin:2px auto;"></div>
+    <div style="font-size:9px;color:rgba(255,255,255,.3);letter-spacing:1px;text-align:center;">SIZE</div>
+    <div id="rSize" style="font-family:'Orbitron',sans-serif;font-size:11px;color:var(--c);text-align:center;">4px</div>
+    <div style="font-size:9px;color:rgba(255,255,255,.3);letter-spacing:1px;text-align:center;margin-top:4px;">STROKES</div>
+    <div id="rStrokes" style="font-family:'Orbitron',sans-serif;font-size:11px;color:var(--c);text-align:center;">0</div>
+  </div>
+
+  <!-- Bottom Control Bar -->
+  <div id="ctrlBar">
+    <button class="cb warn"   onclick="undo()">↩ UNDO</button>
+    <button class="cb ok"     onclick="saveImg()">💾 SAVE</button>
+    <button class="cb gold"   onclick="stampHem()">👑 MR.HEM</button>
+    <button class="cb"        onclick="cycleColor()">🎨 COLOR</button>
+    <button class="cb"        onclick="cycleTool()">🖊 TOOL</button>
+    <button class="cb danger" onclick="confirmClear()">🗑 CLEAR</button>
+  </div>
+
+  <!-- Status bar -->
+  <div id="statusBar">
+    <div id="toolDisplay">☝ DRAW MODE</div>
+    <div id="colorDisplay">
+      <div id="activeColorDot" style="background:#00ffff;box-shadow:0 0 10px #00ffff"></div>
+      <div id="activeColorName">CYAN</div>
+    </div>
+    <div id="fpsBox2">FPS: --</div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast"></div>
+
+  <!-- Text Overlay -->
+  <div id="textOverlay">
+    <h2>✍ TYPE YOUR TEXT</h2>
+    <input type="text" id="txtInput" placeholder="YOUR NAME / TEXT..." maxlength="40">
+    <div id="textPlaceHint">After confirming, point finger to place text on canvas</div>
+    <div class="to-row">
+      <button class="to-btn" id="toConfirm" onclick="confirmText()">✓ CONFIRM</button>
+      <button class="to-btn" id="toCancel"  onclick="cancelText()">✕ CANCEL</button>
+    </div>
+  </div>
+
+  <!-- Loading -->
+  <div id="loadScreen">
+    <div class="lt">INITIALIZING HAND TRACKING...</div>
+    <div id="loadBar"><div id="loadFill"></div></div>
+    <div class="lt" style="font-size:8px;opacity:.5;">POWERED BY MEDIAPIPE · MR.HEM</div>
+  </div>
+
+  <!-- Start Screen -->
+  <div id="startScreen">
+    <div class="ss-logo">MR.HEM PRESENTS</div>
+    <div class="ss-title">✋ GESTURE<br>NEON DRAW</div>
+    <div class="ss-sub">DRAW WITH YOUR HAND · NO TOUCH NEEDED</div>
+    <div class="hand-anim">🖐️</div>
+    <div class="gesture-grid">
+      <div class="gc-item"><div class="gc-icon">☝️</div><div class="gc-name">DRAW</div><div class="gc-desc">Index finger up</div></div>
+      <div class="gc-item"><div class="gc-icon">✌️</div><div class="gc-name">ERASE</div><div class="gc-desc">2 fingers up</div></div>
+      <div class="gc-item"><div class="gc-icon">🤟</div><div class="gc-name">COLOR</div><div class="gc-desc">3 fingers up</div></div>
+      <div class="gc-item"><div class="gc-icon">🤌</div><div class="gc-name">TEXT</div><div class="gc-desc">Pinch fingers</div></div>
+    </div>
+    <button id="startBtn" onclick="startApp()">🚀 START DRAWING</button>
+    <div class="ss-dev">DEVELOPER · MR.HEM</div>
+  </div>
+</div>
+
+<!-- MediaPipe -->
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+<script>
+"use strict";
+// ─── CANVAS SETUP ────────────────────────────────────────────────────
+const DC = document.getElementById('drawCanvas');
+const LC = document.getElementById('lmCanvas');
+const dc = DC.getContext('2d');
+const lc = LC.getContext('2d');
+
+function resize(){
+  const W=window.innerWidth,H=window.innerHeight;
+  [DC,LC].forEach(c=>{c.width=W;c.height=H;});
+  redrawLast();
+}
+window.addEventListener('resize',resize);
+
+// ─── STATE ────────────────────────────────────────────────────────────
+const COLORS=[
+  {hex:'#00ffff',name:'CYAN'},  {hex:'#ff00ff',name:'MAGENTA'},
+  {hex:'#00ff88',name:'GREEN'}, {hex:'#ffd700',name:'GOLD'},
+  {hex:'#ff6600',name:'ORANGE'},{hex:'#bf00ff',name:'VIOLET'},
+  {hex:'#ff0044',name:'RED'},   {hex:'#ffffff',name:'WHITE'},
+  {hex:'#0088ff',name:'BLUE'},  {hex:'#ff4488',name:'PINK'},
+];
+const TOOLS=['neon','pen','brush','laser','rainbow','sparkle','glitter'];
+const TOOL_NAMES=['NEON LINE','SMOOTH PEN','SOFT BRUSH','LASER','RAINBOW','SPARKLE','GLITTER'];
+
+let colorIdx   = 0;
+let toolIdx    = 0;
+let color      = COLORS[0].hex;
+let tool       = TOOLS[0];
+let sz         = 6;
+let glow       = 18;
+let drawing    = false;
+let lx=0, ly=0;
+let undoQ      = [], redoQ = [];
+let strokeCount= 0;
+let rbHue      = 0;
+
+// Gesture state
+let lastGesture   = '';
+let gestureTimer  = null;
+let fistHoldTimer = null;
+let fistHolding   = false;
+let thumbUpCooldown = false;
+let pinchActive   = false;
+let colorPickMode = false;
+let colorPickTimer= null;
+let textPending   = '';
+let textPlaceMode = false;
+let lastTx=0,lastTy=0;
+let handLost      = 0;
+
+// FPS
+let frameCount=0,lastFps=Date.now(),fps=0;
+
+// ─── HELPERS ──────────────────────────────────────────────────────────
+function hex2rgba(h,a){
+  const r=parseInt(h.slice(1,3),16),g=parseInt(h.slice(3,5),16),b=parseInt(h.slice(5,7),16);
+  return `rgba(${r},${g},${b},${a})`;
+}
+function hsl2hex(h,s,l){
+  const a=s*Math.min(l,1-l);
+  const f=n=>{const k=(n+h/30)%12;const c=a*Math.max(Math.min(k-3,9-k,1),-1);
+    return Math.round(255*(l-c)).toString(16).padStart(2,'0');};
+  return '#'+f(0)+f(8)+f(4);
+}
+function toast(msg,dur=2000){
+  const t=document.getElementById('toast');
+  t.textContent=msg;t.style.opacity='1';
+  clearTimeout(toast._t);
+  toast._t=setTimeout(()=>t.style.opacity='0',dur);
+}
+function setGestureHud(name,desc,glId){
+  const gn=document.getElementById('gestureName');
+  const gd=document.getElementById('gestureDesc');
+  gn.textContent=name; gd.textContent=desc||'';
+  gn.style.opacity='1';
+  document.querySelectorAll('.gl').forEach(el=>el.classList.remove('active'));
+  if(glId)document.getElementById(glId)?.classList.add('active');
+}
+function updateColorUI(){
+  const col=COLORS[colorIdx];
+  color=col.hex;
+  document.getElementById('liveColorDot').style.background=color;
+  document.getElementById('liveColorDot').style.boxShadow=`0 0 12px ${color}`;
+  document.getElementById('activeColorDot').style.background=color;
+  document.getElementById('activeColorDot').style.boxShadow=`0 0 10px ${color}`;
+  document.getElementById('activeColorName').textContent=col.name;
+  document.getElementById('cursor').style.borderColor=color;
+  document.getElementById('cursor').style.boxShadow=`0 0 12px ${color},0 0 25px ${color}`;
+  document.getElementById('cursorDot').style.background=color;
+  document.getElementById('cursorDot').style.boxShadow=`0 0 8px ${color}`;
+}
+function updateToolUI(){
+  tool=TOOLS[toolIdx];
+  document.getElementById('rToolName').textContent=TOOL_NAMES[toolIdx];
+  document.getElementById('toolDisplay').textContent='✏ '+TOOL_NAMES[toolIdx];
+}
+function updateSizeUI(){document.getElementById('rSize').textContent=sz+'px';}
+
+// ─── DRAWING ──────────────────────────────────────────────────────────
+function neonCtx(c2,size,a){
+  dc.strokeStyle=hex2rgba(c2||color,a||1);
+  dc.fillStyle=hex2rgba(c2||color,a||1);
+  dc.shadowColor=c2||color; dc.shadowBlur=glow;
+  dc.lineJoin='round'; dc.lineCap='round'; dc.lineWidth=size||sz;
+}
+function drawAt(x,y){
+  if(!drawing){
+    lx=x;ly=y;drawing=true;
+    strokeCount++;
+    document.getElementById('rStrokes').textContent=strokeCount;
+    return;
+  }
+  switch(tool){
+    case 'neon':    drawNeon(x,y); break;
+    case 'pen':     drawPen(x,y); break;
+    case 'brush':   drawBrush(x,y); break;
+    case 'laser':   drawLaser(x,y); break;
+    case 'rainbow': drawRainbow(x,y); break;
+    case 'sparkle': drawSparkle(x,y); break;
+    case 'glitter': drawGlitter(x,y); break;
+  }
+  lx=x;ly=y;
+}
+function stopDraw(){drawing=false;}
+
+function drawNeon(x,y){
+  // White core
+  dc.beginPath();dc.moveTo(lx,ly);dc.lineTo(x,y);
+  dc.strokeStyle='rgba(255,255,255,0.9)';dc.lineWidth=sz*.3;dc.shadowBlur=0;dc.stroke();
+  // Glow layers
+  for(let i=3;i>=1;i--){
+    dc.beginPath();dc.moveTo(lx,ly);dc.lineTo(x,y);
+    dc.strokeStyle=hex2rgba(color,.13);dc.lineWidth=sz*i*1.7;
+    dc.shadowColor=color;dc.shadowBlur=glow*i;dc.stroke();
+  }
+  dc.shadowBlur=0;
+}
+function drawPen(x,y){
+  dc.beginPath();dc.moveTo(lx,ly);dc.lineTo(x,y);
+  neonCtx();dc.stroke();
+  dc.globalAlpha=.2;dc.lineWidth=sz*2.5;dc.shadowBlur=glow*1.5;dc.stroke();
+  dc.globalAlpha=1;dc.shadowBlur=0;
+}
+function drawBrush(x,y){
+  const steps=Math.ceil(Math.hypot(x-lx,y-ly)/2)||1;
+  for(let i=0;i<=steps;i++){
+    const t=i/steps;
+    const px=lx+(x-lx)*t,py=ly+(y-ly)*t;
+    dc.beginPath();dc.arc(px,py,sz/2,0,Math.PI*2);
+    neonCtx(color,sz,.12);dc.fill();
+  }
+  dc.shadowBlur=0;
+}
+function drawLaser(x,y){
+  dc.beginPath();dc.moveTo(lx,ly);dc.lineTo(x,y);
+  dc.strokeStyle='#fff';dc.lineWidth=1;dc.shadowBlur=0;dc.lineCap='round';dc.stroke();
+  dc.beginPath();dc.moveTo(lx,ly);dc.lineTo(x,y);
+  neonCtx(color,sz,.88);dc.shadowBlur=glow*3.5;dc.stroke();dc.shadowBlur=0;
+}
+function drawRainbow(x,y){
+  rbHue=(rbHue+4)%360;
+  const c=hsl2hex(rbHue,1,.6);
+  dc.beginPath();dc.moveTo(lx,ly);dc.lineTo(x,y);
+  dc.strokeStyle=c;dc.lineWidth=sz;dc.shadowColor=c;dc.shadowBlur=glow;
+  dc.lineCap='round';dc.stroke();
+  dc.globalAlpha=.28;dc.lineWidth=sz*2.5;dc.stroke();
+  dc.globalAlpha=1;dc.shadowBlur=0;
+}
+function drawSparkle(x,y){
+  const arms=6,len=sz*3.5;
+  dc.save();dc.translate(x,y);
+  neonCtx(color,Math.max(1,sz*.3));
+  dc.lineWidth=Math.max(1,sz*.3);
+  for(let i=0;i<arms;i++){dc.save();dc.rotate((i/arms)*Math.PI*2);
+    dc.beginPath();dc.moveTo(0,0);dc.lineTo(0,-len);dc.stroke();dc.restore();}
+  dc.beginPath();dc.arc(0,0,sz*.5,0,Math.PI*2);dc.fillStyle='#fff';dc.fill();
+  dc.restore();
+  for(let i=0;i<5;i++){
+    const a=Math.random()*Math.PI*2,d=Math.random()*len*1.2;
+    dc.beginPath();dc.arc(x+Math.cos(a)*d,y+Math.sin(a)*d,Math.random()*2,0,Math.PI*2);
+    neonCtx(color,sz,.85);dc.fill();
+  }
+  dc.shadowBlur=0;
+}
+function drawGlitter(x,y){
+  const n=14+sz*2;
+  for(let i=0;i<n;i++){
+    const a=Math.random()*Math.PI*2,d=Math.random()*sz*4;
+    const hue=Math.random()*360,gc=hsl2hex(hue,1,.7);
+    dc.beginPath();dc.arc(x+Math.cos(a)*d,y+Math.sin(a)*d,Math.random()*2.2,0,Math.PI*2);
+    dc.fillStyle=gc;dc.shadowColor=gc;dc.shadowBlur=8;dc.fill();
+  }
+  dc.shadowBlur=0;
+}
+function eraseAt(x,y){
+  dc.save();dc.globalCompositeOperation='destination-out';
+  dc.beginPath();dc.arc(x,y,sz*3.5,0,Math.PI*2);
+  dc.fillStyle='rgba(0,0,0,1)';dc.fill();dc.restore();
+}
+
+// ─── TEXT PLACEMENT ───────────────────────────────────────────────────
+function placeTextAt(x,y){
+  if(!textPending)return;
+  pushUndo();
+  const fSize=Math.max(20,sz*6);
+  dc.save();
+  dc.font=`bold ${fSize}px 'Orbitron',sans-serif`;
+  dc.textBaseline='middle';dc.textAlign='left';
+  for(let g=4;g>=1;g--){
+    dc.shadowColor=color;dc.shadowBlur=glow*g*2;
+    dc.fillStyle=hex2rgba(color,.12);dc.fillText(textPending,x,y);
+  }
+  dc.shadowBlur=glow;dc.fillStyle='#fff';dc.fillText(textPending,x,y);
+  dc.restore();
+  toast('📝 TEXT PLACED!');
+  textPending='';textPlaceMode=false;
+}
+
+// ─── UNDO/REDO ────────────────────────────────────────────────────────
+function pushUndo(){
+  undoQ.push(DC.toDataURL());
+  if(undoQ.length>30)undoQ.shift();
+  redoQ=[];
+}
+function undo(){
+  if(undoQ.length<2){toast('NOTHING TO UNDO');return;}
+  redoQ.push(undoQ.pop());
+  restoreFrom(undoQ[undoQ.length-1]);
+  toast('↩ UNDO');
+}
+function restoreFrom(url){
+  const img=new Image();img.onload=()=>{dc.clearRect(0,0,DC.width,DC.height);dc.drawImage(img,0,0);};img.src=url;
+}
+function redrawLast(){if(undoQ.length)restoreFrom(undoQ[undoQ.length-1]);}
+
+// ─── UTIL ACTIONS ─────────────────────────────────────────────────────
+function cycleColor(){colorIdx=(colorIdx+1)%COLORS.length;updateColorUI();toast('🎨 COLOR: '+COLORS[colorIdx].name);}
+function cycleTool(){toolIdx=(toolIdx+1)%TOOLS.length;updateToolUI();toast('🖊 TOOL: '+TOOL_NAMES[toolIdx]);}
+function confirmClear(){
+  if(confirm('Clear canvas?')){pushUndo();dc.clearRect(0,0,DC.width,DC.height);toast('🗑 CLEARED');strokeCount=0;document.getElementById('rStrokes').textContent='0';}
+}
+function stampHem(){
+  pushUndo();
+  const cx2=DC.width/2,cy2=DC.height/2-80;
+  dc.save();
+  [120,100,85].forEach((r2,i)=>{
+    dc.beginPath();dc.arc(cx2,cy2,r2,0,Math.PI*2);
+    dc.strokeStyle=`rgba(255,215,0,${.38-.1*i})`;
+    dc.lineWidth=i===0?2:1.5;dc.shadowColor='#ffd700';dc.shadowBlur=25-i*7;dc.stroke();
+  });
+  for(let i=0;i<12;i++){
+    const a=(i/12)*Math.PI*2;
+    dc.beginPath();dc.arc(cx2+Math.cos(a)*120,cy2+Math.sin(a)*120,3.5,0,Math.PI*2);
+    dc.fillStyle='#ffd700';dc.shadowBlur=12;dc.shadowColor='#ffd700';dc.fill();
+  }
+  dc.font='44px serif';dc.textAlign='center';dc.textBaseline='middle';
+  dc.shadowColor='#ffd700';dc.shadowBlur=40;dc.fillStyle='#ffd700';dc.fillText('👑',cx2,cy2-22);
+  dc.font='bold 24px Orbitron,sans-serif';
+  for(let g=4;g>=1;g--){dc.shadowColor='#ffd700';dc.shadowBlur=20*g;dc.fillStyle=g===1?'#fff':hex2rgba('#ffd700',.2);dc.fillText('MR.HEM',cx2,cy2+16);}
+  dc.font='bold 10px Orbitron,sans-serif';dc.shadowColor='#00ffff';dc.shadowBlur=12;
+  dc.fillStyle='rgba(0,255,255,.88)';dc.fillText('◈  DEVELOPER  ◈',cx2,cy2+42);
+  dc.restore();
+  toast('👑 MR.HEM STAMP!');
+}
+function saveImg(){
+  const ec=document.createElement('canvas');ec.width=DC.width;ec.height=DC.height;
+  const ect=ec.getContext('2d');
+  ect.fillStyle='#020408';ect.fillRect(0,0,ec.width,ec.height);
+  ect.drawImage(DC,0,0);
+  ect.font='bold 10px Orbitron,sans-serif';ect.textAlign='right';ect.textBaseline='bottom';
+  ect.shadowColor='#ffd700';ect.shadowBlur=8;ect.fillStyle='rgba(255,215,0,.5)';
+  ect.fillText('GESTURE DRAW · by Mr.HEM',ec.width-12,ec.height-12);
+  const a=document.createElement('a');a.download='gesture-draw-mrhem-'+Date.now()+'.png';
+  a.href=ec.toDataURL('image/png');a.click();toast('💾 SAVED!');
+}
+
+// ─── TEXT OVERLAY ─────────────────────────────────────────────────────
+function openTextOverlay(){
+  document.getElementById('textOverlay').style.display='flex';
+  setTimeout(()=>document.getElementById('txtInput').focus(),100);
+}
+function confirmText(){
+  const v=document.getElementById('txtInput').value.trim();
+  if(!v){toast('TYPE SOMETHING!');return;}
+  textPending=v;textPlaceMode=true;
+  document.getElementById('textOverlay').style.display='none';
+  document.getElementById('txtInput').value='';
+  toast('☝ POINT YOUR FINGER TO PLACE TEXT',2500);
+}
+function cancelText(){document.getElementById('textOverlay').style.display='none';}
+
+// ─── MEDIAPIPE GESTURE ENGINE ─────────────────────────────────────────
+function fingerTip(lm,i){return lm[i];}
+function isUp(lm,tip,pip){return lm[tip].y < lm[pip].y;}
+
+function detectGesture(lm){
+  // Which fingers are extended?
+  const idx  = isUp(lm,8,6);
+  const mid  = isUp(lm,12,10);
+  const ring = isUp(lm,16,14);
+  const pin  = isUp(lm,20,18);
+  const thumb= lm[4].x < lm[3].x; // mirrored video: thumb left of knuckle
+
+  const extCount=[idx,mid,ring,pin].filter(Boolean).length;
+
+  // Pinch: thumb-tip close to index-tip
+  const thumbTip=lm[4],indexTip=lm[8];
+  const pinchDist=Math.hypot((thumbTip.x-indexTip.x)*DC.width,(thumbTip.y-indexTip.y)*DC.height);
+  const isPinch=pinchDist<40;
+
+  // Fist: all fingers down
+  const isFist=extCount===0&&!thumb;
+
+  // Open palm: all fingers up
+  const isOpenPalm=extCount===4;
+
+  // Thumbs up: thumb extended, fingers closed
+  const isThumb=thumb && extCount===0;
+
+  // Shaka: pinky + thumb only
+  const isShaka=pin&&thumb&&!idx&&!mid&&!ring;
+
+  // --- GESTURE ROUTING ---
+  if(isPinch && extCount<=1){
+    return {g:'pinch',x:indexTip.x,y:indexTip.y};
+  }
+  if(isFist){
+    return {g:'fist',x:lm[9].x,y:lm[9].y};
+  }
+  if(isOpenPalm){
+    return {g:'open',x:lm[9].x,y:lm[9].y};
+  }
+  if(isThumb){
+    return {g:'thumb',x:lm[4].x,y:lm[4].y};
+  }
+  if(isShaka){
+    return {g:'shaka',x:lm[9].x,y:lm[9].y};
+  }
+  if(extCount===3&&idx&&mid&&ring&&!pin){
+    return {g:'three',x:lm[9].x,y:lm[9].y};
+  }
+  if(extCount===2&&idx&&mid&&!ring&&!pin){
+    return {g:'peace',x:indexTip.x,y:indexTip.y};
+  }
+  if(extCount===1&&idx&&!mid&&!ring&&!pin){
+    return {g:'index',x:indexTip.x,y:indexTip.y};
+  }
+  return {g:'none',x:lm[9].x,y:lm[9].y};
+}
+
+// Map landmark coords → screen coords (video is mirrored)
+function lm2screen(lm){
+  return {x:(1-lm.x)*DC.width, y:lm.y*DC.height};
+}
+
+// ─── GESTURE HANDLER ─────────────────────────────────────────────────
+let prevGest='';
+let fistStart=0;
+let thumbUpTime=0;
+let colorMenuOpen=false;
+let colorMenuTimer=null;
+
+function handleGesture(gest){
+  const {g}=gest;
+  const scr=lm2screen({x:gest.x,y:gest.y});
+
+  // Move cursor
+  const cur=document.getElementById('cursor');
+  cur.style.display='block';
+  cur.style.left=scr.x+'px';
+  cur.style.top=scr.y+'px';
+
+  // Gesture ring follow
+  const gr=document.getElementById('gestureRing');
+  gr.style.left=scr.x+'px';gr.style.top=scr.y+'px';
+
+  if(g===prevGest){
+    // Sustained gesture actions
+    switch(g){
+      case 'index':
+        gr.style.display='none';
+        if(textPlaceMode){placeTextAt(scr.x,scr.y);stopDraw();break;}
+        drawAt(scr.x,scr.y);
+        break;
+      case 'peace':
+        gr.style.display='block';
+        stopDraw();eraseAt(scr.x,scr.y);
+        break;
+      case 'open':
+        gr.style.display='block';stopDraw();break;
+      case 'fist':
+        gr.style.display='block';stopDraw();
+        if(!fistStart)fistStart=Date.now();
+        if(Date.now()-fistStart>2000&&!fistHolding){
+          fistHolding=true;
+          pushUndo();dc.clearRect(0,0,DC.width,DC.height);
+          toast('✊ CANVAS CLEARED!');strokeCount=0;
+          document.getElementById('rStrokes').textContent='0';
+        }
+        break;
+      case 'pinch':
+        gr.style.display='none';stopDraw();break;
+    }
+  } else {
+    // Gesture changed → trigger one-shot actions
+    stopDraw();fistStart=0;fistHolding=false;
+
+    switch(g){
+      case 'index':
+        setGestureHud('☝️ DRAW MODE','Index finger to draw','gl_draw');
+        gr.style.display='none';
+        if(!textPlaceMode) pushUndo();
+        break;
+      case 'peace':
+        setGestureHud('✌️ ERASE MODE','2 fingers to erase','gl_erase');
+        gr.style.display='block';
+        break;
+      case 'three':
+        setGestureHud('🤟 COLOR MENU','Hold to see colors','gl_color');
+        gr.style.display='block';
+        colorIdx=(colorIdx+1)%COLORS.length;
+        updateColorUI();
+        toast('🎨 COLOR: '+COLORS[colorIdx].name);
+        break;
+      case 'open':
+        setGestureHud('✋ PAUSED','Open palm to pause','gl_pause');
+        gr.style.display='block';
+        break;
+      case 'thumb':
+        if(!thumbUpCooldown){
+          thumbUpCooldown=true;
+          undo();
+          setGestureHud('👍 UNDO!','Thumb up to undo','gl_undo');
+          setTimeout(()=>thumbUpCooldown=false,1500);
+        }
+        break;
+      case 'fist':
+        setGestureHud('✊ HOLD TO CLEAR','Fist 2s = clear canvas','gl_clear');
+        gr.style.display='block';
+        fistStart=Date.now();
+        break;
+      case 'shaka':
+        setGestureHud('🤙 SAVING...','Shaka = save image','gl_save');
+        setTimeout(saveImg,400);
+        break;
+      case 'pinch':
+        setGestureHud('🤌 TEXT MODE','Pinch = open text input','gl_text');
+        openTextOverlay();
+        break;
+      case 'none':
+        setGestureHud('🖐 NO GESTURE','Show your hand clearly','');
+        gr.style.display='none';
+        break;
+    }
+    prevGest=g;
+  }
+}
+
+// ─── DRAW LANDMARKS ──────────────────────────────────────────────────
+function drawLandmarks(lm){
+  lc.clearRect(0,0,LC.width,LC.height);
+  const connections=[
+    [0,1],[1,2],[2,3],[3,4],
+    [0,5],[5,6],[6,7],[7,8],
+    [5,9],[9,10],[10,11],[11,12],
+    [9,13],[13,14],[14,15],[15,16],
+    [13,17],[17,18],[18,19],[19,20],[0,17]
+  ];
+  // Lines
+  connections.forEach(([a,b])=>{
+    const pa=lm2screen(lm[a]),pb=lm2screen(lm[b]);
+    lc.beginPath();lc.moveTo(pa.x,pa.y);lc.lineTo(pb.x,pb.y);
+    lc.strokeStyle='rgba(0,255,255,0.3)';lc.lineWidth=1.5;
+    lc.shadowColor='#00ffff';lc.shadowBlur=6;lc.stroke();
+  });
+  // Dots
+  lm.forEach((p,i)=>{
+    const s=lm2screen(p);
+    const isTip=[4,8,12,16,20].includes(i);
+    lc.beginPath();lc.arc(s.x,s.y,isTip?5:3,0,Math.PI*2);
+    lc.fillStyle=isTip?'rgba(0,255,255,0.9)':'rgba(0,255,255,0.5)';
+    lc.shadowColor='#00ffff';lc.shadowBlur=isTip?12:6;lc.fill();
+  });
+  lc.shadowBlur=0;
+}
+
+// ─── MEDIAPIPE INIT ───────────────────────────────────────────────────
+async function startApp(){
+  document.getElementById('startScreen').style.display='none';
+  const ld=document.getElementById('loadScreen');ld.style.display='flex';
+
+  try{
+    const video=document.getElementById('videoEl');
+    const stream=await navigator.mediaDevices.getUserMedia({
+      video:{facingMode:'user',width:{ideal:1280},height:{ideal:720}},audio:false
+    });
+    video.srcObject=stream;
+    await new Promise(r=>video.onloadedmetadata=r);video.play();
+
+    resize();pushUndo();updateColorUI();updateToolUI();updateSizeUI();
+
+    const hands=new Hands({
+      locateFile:f=>`https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}`
+    });
+    hands.setOptions({
+      maxNumHands:1,modelComplexity:1,
+      minDetectionConfidence:.72,minTrackingConfidence:.65
+    });
+    hands.onResults(results=>{
+      // FPS
+      frameCount++;const now=Date.now();
+      if(now-lastFps>=1000){fps=frameCount;frameCount=0;lastFps=now;
+        document.getElementById('fpsBox').textContent='FPS: '+fps;
+        document.getElementById('fpsBox2').textContent='FPS: '+fps;}
+
+      if(results.multiHandLandmarks&&results.multiHandLandmarks.length>0){
+        handLost=0;
+        const lm=results.multiHandLandmarks[0];
+        drawLandmarks(lm);
+        const gest=detectGesture(lm);
+        handleGesture(gest);
+        document.getElementById('cursor').style.display='block';
+      } else {
+        handLost++;
+        lc.clearRect(0,0,LC.width,LC.height);
+        stopDraw();prevGest='';fistStart=0;
+        if(handLost>10){
+          document.getElementById('cursor').style.display='none';
+          document.getElementById('gestureRing').style.display='none';
+          document.getElementById('gestureName').style.opacity='0';
+          document.querySelectorAll('.gl').forEach(el=>el.classList.remove('active'));
+        }
+      }
+    });
+
+    const cam=new Camera(video,{
+      onFrame:async()=>{await hands.send({image:video});},
+      width:640,height:480
+    });
+    cam.start();
+
+    ld.style.display='none';
+    toast('✋ SHOW YOUR HAND TO BEGIN!',3000);
+    setTimeout(()=>toast('☝ INDEX FINGER = DRAW',2500),3500);
+    setTimeout(()=>toast('✌ 2 FINGERS = ERASE',2500),6500);
+
+  } catch(err){
+    ld.innerHTML=`<div class="lt" style="color:#ff4444">ERROR: ${err.message}<br><br>Please allow camera access!</div>`;
+  }
+}
+
+// ─── KEYBOARD SHORTCUTS ───────────────────────────────────────────────
+document.addEventListener('keydown',e=>{
+  if((e.ctrlKey||e.metaKey)&&e.key==='z'){e.preventDefault();undo();}
+  if((e.ctrlKey||e.metaKey)&&e.key==='s'){e.preventDefault();saveImg();}
+  if(e.key==='c')cycleColor();
+  if(e.key==='t')cycleTool();
+  if(e.key==='['){sz=Math.max(2,sz-2);updateSizeUI();toast('SIZE: '+sz);}
+  if(e.key===']'){sz=Math.min(40,sz+2);updateSizeUI();toast('SIZE: '+sz);}
+  if(e.key==='Escape'){cancelText();textPlaceMode=false;textPending='';}
+});
+
+// ─── SHOW/HIDE text overlay on click for convenience ─────────────────
+document.getElementById('textOverlay').addEventListener('click',function(e){
+  if(e.target===this)cancelText();
+});
+</script>
+</body>
+</html>
